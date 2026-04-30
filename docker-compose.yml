@@ -1,0 +1,78 @@
+services:
+  mysql:
+    image: mysql:8.0
+    container_name: aj_mysql
+    restart: always
+    environment:
+      MYSQL_ROOT_PASSWORD: root123456
+      MYSQL_DATABASE: aj_login
+      MYSQL_USER: aj_user
+      MYSQL_PASSWORD: aj_pass123
+      TZ: Asia/Shanghai
+    ports:
+      - "3306:3306"
+    volumes:
+      - mysql_data:/var/lib/mysql
+      - ./mysql/init:/docker-entrypoint-initdb.d
+    command:
+      --default-authentication-plugin=mysql_native_password
+      --character-set-server=utf8mb4
+      --collation-server=utf8mb4_unicode_ci
+      --skip-character-set-client-handshake
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-uroot", "-proot123456"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    container_name: aj_redis
+    restart: always
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  backend:
+    build: ./backend
+    container_name: aj_backend
+    restart: always
+    depends_on:
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    ports:
+      - "8080:8080"
+    environment:
+      SPRING_DATASOURCE_URL: "jdbc:mysql://mysql:3306/aj_login?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true&connectTimeout=30000&socketTimeout=60000"
+      SPRING_DATASOURCE_USERNAME: "aj_user"
+      SPRING_DATASOURCE_PASSWORD: "aj_pass123"
+      SPRING_REDIS_HOST: "redis"
+      SPRING_REDIS_PORT: "6379"
+      JWT_SECRET: "aj-login-system-secret-key-2026-must-be-long-enough"
+      AJ_CAPTCHA_WATER_FONT: "msyh.ttc"
+      AJ_CAPTCHA_FONT_TYPE: "msyh.ttc"
+      APP_ADMIN_USERNAME: "admin"
+      APP_ADMIN_PASSWORD: "123456"
+      APP_ADMIN_NICKNAME: "管理员"
+      APP_ADMIN_FORCE_RESET_PASSWORD: "true"
+
+  frontend:
+    build:
+      context: ./frontend
+      args:
+        MODE: production
+    container_name: aj_frontend
+    restart: always
+    depends_on:
+      - backend
+    ports:
+      - "80:80"
+
+volumes:
+  mysql_data:
